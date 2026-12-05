@@ -156,12 +156,32 @@ else:
             st.caption(f"계산: ({d['pop_10']:,} + {d['pop_20']:,}) ÷ {d['stores']} = {d['pop_per_store']:,.1f}")
         ts = pd.DataFrame(d.get("time_slots") or [])
         if not ts.empty and ts["flpop"].sum() > 0:
-            st.markdown("**시간대별 유동인구** (참고용, 서울시 길단위인구 분기 누적 추정치)")
-            st.caption("구간 길이가 서로 달라요(00\\~06시는 6시간, 11\\~14시는 3시간). 막대 높이는 구간 전체 합계입니다.")
-            wide(st.altair_chart, alt.Chart(ts).mark_bar(color="#F58518").encode(
-                x=alt.X("slot:N", title="시간대", sort=None, axis=alt.Axis(labelAngle=0)),
-                y=alt.Y("flpop:Q", title="유동인구(명)"),
-                tooltip=[alt.Tooltip("slot", title="시간대"), alt.Tooltip("flpop", title="유동인구", format=",")],
-            ).properties(height=260))
+            if "per_hour" not in ts:  # 예전 서버 응답과도 호환
+                ts["hours"] = [6, 5, 3, 3, 4, 3][:len(ts)]
+                ts["per_hour"] = (ts["flpop"] / ts["hours"]).round()
+            all_day = int(d.get("flpop_all_day") or ts["flpop"].sum())
+            st.markdown("**유동인구** (참고용, 서울시 길단위인구 추정치)")
+            m1, m2, m3 = st.columns(3)
+            m1.metric("하루 전 시간대 합계", f"{all_day:,}명")
+            peak = ts.loc[ts["per_hour"].idxmax()]
+            m2.metric("1시간당 평균이 가장 많은 시간대", peak["slot"])
+            m3.metric("10·20대 유동인구", f"{d.get('flpop_10', 0) + d.get('flpop_20', 0):,}명")
+            st.caption("시간대 구간 길이가 서로 달라서(00\\~06시는 6시간, 11\\~14시는 3시간) "
+                       "막대는 **1시간당 평균**(구간 합계 ÷ 구간 시간 수)으로 그렸습니다. "
+                       "서울시 분기 데이터의 단위를 그대로 쓰므로, 절대 인원보다는 동끼리·시간대끼리 비교하는 용도로 보세요.")
+            g, t = st.columns([1.6, 1])
+            with g:
+                wide(st.altair_chart, alt.Chart(ts).mark_bar(color="#F58518").encode(
+                    x=alt.X("slot:N", title="시간대", sort=None, axis=alt.Axis(labelAngle=0)),
+                    y=alt.Y("per_hour:Q", title="1시간당 평균 유동인구(명)"),
+                    tooltip=[alt.Tooltip("slot", title="시간대"), alt.Tooltip("hours", title="구간 길이(시간)"),
+                             alt.Tooltip("flpop", title="구간 합계", format=","),
+                             alt.Tooltip("per_hour", title="1시간당 평균", format=",")],
+                ).properties(height=280))
+            with t:
+                man = lambda v: f"{v / 10000:,.1f}만"
+                wide(st.dataframe, pd.DataFrame({
+                    "시간대": ts["slot"], "구간 합계": ts["flpop"].map(man), "1시간당 평균": ts["per_hour"].map(man),
+                }), hide_index=True)
         else:
             st.caption("시간대별 유동인구 데이터가 없습니다.")

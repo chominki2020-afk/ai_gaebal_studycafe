@@ -18,13 +18,13 @@ ALL = "서울 전체"
 TOP_N_MIN, TOP_N_MAX = 1, 20
 MIN_STORES_MIN, MIN_STORES_MAX = 1, 30
 
-TIME_SLOTS = {  # 길단위인구 시간대 컬럼 -> 화면 표시 이름
-    "TMZON_00_06_FLPOP_CO": "00~06시",
-    "TMZON_06_11_FLPOP_CO": "06~11시",
-    "TMZON_11_14_FLPOP_CO": "11~14시",
-    "TMZON_14_17_FLPOP_CO": "14~17시",
-    "TMZON_17_21_FLPOP_CO": "17~21시",
-    "TMZON_21_24_FLPOP_CO": "21~24시",
+TIME_SLOTS = {  # 길단위인구 시간대 컬럼 -> (화면 표시 이름, 구간 길이(시간))
+    "TMZON_00_06_FLPOP_CO": ("00~06시", 6),
+    "TMZON_06_11_FLPOP_CO": ("06~11시", 5),
+    "TMZON_11_14_FLPOP_CO": ("11~14시", 3),
+    "TMZON_14_17_FLPOP_CO": ("14~17시", 3),
+    "TMZON_17_21_FLPOP_CO": ("17~21시", 4),
+    "TMZON_21_24_FLPOP_CO": ("21~24시", 3),
 }
 
 
@@ -97,6 +97,12 @@ def dong(code: str) -> dict | None:
     out["pop_20"] = int(r.get("AGRDE_20_REPOP_CO", 0) or 0)
     out["flpop_10"] = int(r.get("AGRDE_10_FLPOP_CO", 0) or 0)
     out["flpop_20"] = int(r.get("AGRDE_20_FLPOP_CO", 0) or 0)
-    out["time_slots"] = [{"slot": label, "flpop": int(r[col]) if pd.notna(r.get(col)) else 0}
-                         for col, label in TIME_SLOTS.items() if col in r.index]
+    slots = []
+    for col, (label, hours) in TIME_SLOTS.items():
+        if col in r.index:
+            total = int(r[col]) if pd.notna(r[col]) else 0
+            # 구간 길이가 달라 그대로는 비교가 어려우므로 1시간당 평균도 함께 준다
+            slots.append({"slot": label, "hours": hours, "flpop": total, "per_hour": round(total / hours)})
+    out["time_slots"] = slots
+    out["flpop_all_day"] = sum(x["flpop"] for x in slots)  # 6개 시간대(24시간) 합계
     return out
